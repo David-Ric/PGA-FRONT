@@ -819,25 +819,11 @@ function PedidoVendas() {
             (paginaItens - 1) * qtdePaginaItens,
             paginaItens * qtdePaginaItens
           ) || [];
-        let somaTotalIpiGet = 0;
-        itensVindoGet.forEach((item: any) => {
-          const valorCalculado = item?.produto?.aliIpi
-            ? item.valTotal + item.valTotal * (item.produto?.aliIpi / 100)
-            : item.valTotal;
-          somaTotalIpiGet += valorCalculado;
-        });
-        setValorPedidoSelecionado(
-          itensVindoGet.reduce(
-            (accumulator: any, item: any) => accumulator + item.valTotal,
-            0
-          )
-        );
-        valorPedidoSelecionado = itensVindoGet.reduce(
-          (accumulator: any, item: any) => accumulator + item.valTotal,
-          0
-        );
-        setIpiEscolhido(somaTotalIpiGet);
-        IpiEscolhido = somaTotalIpiGet;
+        const { totalSemIpi, totalComIpi } = calcularTotaisItensPedido(itensVindoGet);
+        setValorPedidoSelecionado(totalSemIpi);
+        valorPedidoSelecionado = totalSemIpi;
+        setIpiEscolhido(totalComIpi);
+        IpiEscolhido = totalComIpi;
         if (modalList) {
           setShowMensageLoading(false);
           setPesquisaPedido(true);
@@ -1015,6 +1001,25 @@ function PedidoVendas() {
     return (Array.isArray(itens) ? itens : []).filter(
       (i: any) => String(i?.inativo ?? i?.Inativo ?? 'N').trim().toUpperCase() !== 'S'
     );
+  }
+
+  function calcularTotaisItensPedido(itens: any[], aplicarIpi = true) {
+    const itensAtivos = filtrarItensAtivosLista(itens);
+    const totalSemIpi = itensAtivos.reduce(
+      (accumulator: number, item: any) => accumulator + Number(item?.valTotal || 0),
+      0
+    );
+    const totalComIpi = itensAtivos.reduce((accumulator: number, item: any) => {
+      const valTotal = Number(item?.valTotal || 0);
+      const aliIpi = aplicarIpi ? Number(item?.produto?.aliIpi || 0) : 0;
+      return accumulator + (aliIpi ? valTotal + valTotal * (aliIpi / 100) : valTotal);
+    }, 0);
+
+    return {
+      itensAtivos,
+      totalSemIpi,
+      totalComIpi,
+    };
   }
 
   function validarPedidoComItensAtivos(itens: any[], acao: string) {
@@ -3157,7 +3162,7 @@ function PedidoVendas() {
   }
 
   function calcularTotaisPedidoComIpi(itens: any, uf: any) {
-    const lista = Array.isArray(itens) ? itens : [];
+    const lista = filtrarItensAtivosLista(itens);
     const ufCli = String(uf || '').trim().toUpperCase();
     const totalProdutos = lista.reduce(
       (acc: number, it: any) => acc + (Number(it?.valTotal) || 0),
@@ -7599,23 +7604,14 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
 
   useEffect(() => {
     console.log('Array de pedidos', arrayPedido);
-    const itensAtivos = arrayPedido.filter(
-      (i) => String((i as any)?.inativo || 'N').toUpperCase() !== 'S'
+    const { itensAtivos, totalSemIpi, totalComIpi } = calcularTotaisItensPedido(
+      arrayPedido,
+      ufCliente !== 'CE'
     );
-    const novoTotal = itensAtivos.reduce((total, item) => total + item.valTotal, 0);
-    let somaTotalIpi = 0;
-    const aplicarIpi = ufCliente !== 'CE';
-    itensAtivos.forEach((item) => {
-      const ipiPercent = aplicarIpi ? item.produto.aliIpi : 0;
-      const valorCalculado = ipiPercent
-        ? item.valTotal + item.valTotal * (ipiPercent / 100)
-        : item.valTotal;
-      somaTotalIpi += valorCalculado;
-    });
-    setvalorTotalComIpi(somaTotalIpi);
-    valorTotalComIpi = somaTotalIpi;
-    setSomaTotal(novoTotal);
-    somaTotal = novoTotal;
+    setvalorTotalComIpi(totalComIpi);
+    valorTotalComIpi = totalComIpi;
+    setSomaTotal(totalSemIpi);
+    somaTotal = totalSemIpi;
     setItensDoPedido(itensAtivos.length);
   }, [arrayPedido, ufCliente]);
 
@@ -12056,25 +12052,12 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
         );
         itensPedidoSelecionado =
           itensVindoGet.slice((paginaItens - 1) * qtdePaginaItens, paginaItens * qtdePaginaItens) || [];
-        let somaTotalIpiGet = 0;
-        itensVindoGet.forEach((item: any) => {
-          const valorCalculado = item?.produto?.aliIpi
-            ? item.valTotal + item.valTotal * (item.produto?.aliIpi / 100)
-            : item.valTotal;
-          somaTotalIpiGet += valorCalculado;
-        });
-        const somaItens = Math.round(
-          (itensVindoGet.reduce(
-            (accumulator: any, item: any) => accumulator + Number(item?.valTotal || 0),
-            0
-          ) +
-            Number.EPSILON) *
-            100
-        ) / 100;
+        const { totalSemIpi, totalComIpi } = calcularTotaisItensPedido(itensVindoGet);
+        const somaItens = Math.round((totalSemIpi + Number.EPSILON) * 100) / 100;
         setValorPedidoSelecionado(somaItens);
         valorPedidoSelecionado = somaItens;
-        setIpiEscolhido(somaTotalIpiGet);
-        IpiEscolhido = somaTotalIpiGet;
+        setIpiEscolhido(totalComIpi);
+        IpiEscolhido = totalComIpi;
         setLoadingItensPedidoSelecionado(false);
         setShowMensageLoading(false);
       } else {
@@ -12619,24 +12602,13 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
           paginaItens * qtdePaginaItens
         ) || [];
 
-      let somaTotalIpiGet = 0;
-      itensVindoGet.forEach((item: any) => {
-        const ali = item?.produto?.aliIpi;
-        const valorCalculado = ali
-          ? Number(item.valTotal || 0) + Number(item.valTotal || 0) * (Number(ali) / 100)
-          : Number(item.valTotal || 0);
-        somaTotalIpiGet += valorCalculado;
-      });
-
-      const somaItens = itensVindoGet.reduce(
-        (accumulator: any, item: any) => accumulator + Number(item?.valTotal || 0),
-        0
-      );
+      const { totalSemIpi, totalComIpi } = calcularTotaisItensPedido(itensVindoGet);
+      const somaItens = totalSemIpi;
       const somaItens2 = round2(somaItens);
       setValorPedidoSelecionado(somaItens2);
       valorPedidoSelecionado = somaItens2;
-      setIpiEscolhido(somaTotalIpiGet);
-      IpiEscolhido = somaTotalIpiGet;
+      setIpiEscolhido(totalComIpi);
+      IpiEscolhido = totalComIpi;
       setLoadingItensPedidoSelecionado(false);
       if (modalList) {
         setShowMensageLoading(false);
@@ -12827,27 +12799,12 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
             paginaItens * qtdePaginaItens
           ) || [];
 
-        let somaTotalIpiGet = 0;
-        itensVindoGet.forEach((item: any) => {
-          const ali = item?.produto?.aliIpi;
-          const valorCalculado = ali
-            ? item.valTotal + item.valTotal * (ali / 100)
-            : item.valTotal;
-          somaTotalIpiGet += valorCalculado;
-        });
-
-        const somaItens = Math.round(
-          (itensVindoGet.reduce(
-            (accumulator: any, item: any) => accumulator + Number(item?.valTotal || 0),
-            0
-          ) +
-            Number.EPSILON) *
-            100
-        ) / 100;
+        const { totalSemIpi, totalComIpi } = calcularTotaisItensPedido(itensVindoGet);
+        const somaItens = Math.round((totalSemIpi + Number.EPSILON) * 100) / 100;
         setValorPedidoSelecionado(somaItens);
         valorPedidoSelecionado = somaItens;
-        setIpiEscolhido(somaTotalIpiGet);
-        IpiEscolhido = somaTotalIpiGet;
+        setIpiEscolhido(totalComIpi);
+        IpiEscolhido = totalComIpi;
         if (modalList) {
           setShowMensageLoading(false);
           setPesquisaPedido(true);
@@ -12894,26 +12851,11 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
               (paginaItens - 1) * qtdePaginaItens,
               paginaItens * qtdePaginaItens
             ) || [];
-          let somaTotalIpiGet = 0;
-          itensVindoGet.forEach((item: any) => {
-            const ali = item?.produto?.aliIpi;
-            const valorCalculado = ali
-              ? item.valTotal + item.valTotal * (ali / 100)
-              : item.valTotal;
-            somaTotalIpiGet += valorCalculado;
-          });
-          setValorPedidoSelecionado(
-            itensVindoGet.reduce(
-              (accumulator: any, item: any) => accumulator + item.valTotal,
-              0
-            )
-          );
-          valorPedidoSelecionado = itensVindoGet.reduce(
-            (accumulator: any, item: any) => accumulator + item.valTotal,
-            0
-          );
-          setIpiEscolhido(somaTotalIpiGet);
-          IpiEscolhido = somaTotalIpiGet;
+          const { totalSemIpi, totalComIpi } = calcularTotaisItensPedido(itensVindoGet);
+          setValorPedidoSelecionado(totalSemIpi);
+          valorPedidoSelecionado = totalSemIpi;
+          setIpiEscolhido(totalComIpi);
+          IpiEscolhido = totalComIpi;
         } catch {
           setLoading(false);
         } finally {
@@ -12971,26 +12913,11 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
             paginaItens2 * qtdePaginaItens2
           ) || [];
 
-        let somaTotalIpiGet = 0;
-        itensVindoGet.forEach((item: any) => {
-          const valorCalculado = item.produto.aliIpi
-            ? item.valTotal + item.valTotal * (item.produto.aliIpi / 100)
-            : item.valTotal;
-          somaTotalIpiGet += valorCalculado;
-        });
-
-        setValorPedidoSelecionado(
-          itensVindoGet.reduce(
-            (accumulator: any, item: any) => accumulator + item.valTotal,
-            0
-          )
-        );
-        valorPedidoSelecionado = itensVindoGet.reduce(
-          (accumulator: any, item: any) => accumulator + item.valTotal,
-          0
-        );
-        setIpiEscolhido(somaTotalIpiGet);
-        IpiEscolhido = somaTotalIpiGet;
+        const { totalSemIpi, totalComIpi } = calcularTotaisItensPedido(itensVindoGet);
+        setValorPedidoSelecionado(totalSemIpi);
+        valorPedidoSelecionado = totalSemIpi;
+        setIpiEscolhido(totalComIpi);
+        IpiEscolhido = totalComIpi;
         setShowMensageLoading(false);
         if (modalList2) {
           setPesquisaPedido(true);
@@ -13042,26 +12969,11 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
               paginaItens2 * qtdePaginaItens2
             ) || [];
           console.log('itens do pedidoooooos', response.data.data);
-          let somaTotalIpiGet = 0;
-          itensVindoGet.forEach((item: any) => {
-            const valorCalculado = item.produto.aliIpi
-              ? item.valTotal + item.valTotal * (item.produto.aliIpi / 100)
-              : item.valTotal;
-            somaTotalIpiGet += valorCalculado;
-          });
-
-          setValorPedidoSelecionado(
-            itensVindoGet.reduce(
-              (accumulator: any, item: any) => accumulator + item.valTotal,
-              0
-            )
-          );
-          valorPedidoSelecionado = itensVindoGet.reduce(
-            (accumulator: any, item: any) => accumulator + item.valTotal,
-            0
-          );
-          setIpiEscolhido(somaTotalIpiGet);
-          IpiEscolhido = somaTotalIpiGet;
+          const { totalSemIpi, totalComIpi } = calcularTotaisItensPedido(itensVindoGet);
+          setValorPedidoSelecionado(totalSemIpi);
+          valorPedidoSelecionado = totalSemIpi;
+          setIpiEscolhido(totalComIpi);
+          IpiEscolhido = totalComIpi;
           setShowMensageLoading(false);
           if (modalList2) {
             setPesquisaPedido(true);
@@ -13278,26 +13190,11 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
         setitensNovosPedido(response.data.data);
         itensNovosPedido = response.data.data;
 
-        let somaTotalIpiGet = 0;
-        response.data.data.forEach((item: any) => {
-          const valorCalculado = item.produto.aliIpi
-            ? item.valTotal + item.valTotal * (item.produto.aliIpi / 100)
-            : item.valTotal;
-          somaTotalIpiGet += valorCalculado;
-        });
-
-        setValorPedidoSelecionado(
-          response.data.data.reduce(
-            (accumulator: any, item: any) => accumulator + item.valTotal,
-            0
-          )
-        );
-        valorPedidoSelecionado = response.data.data.reduce(
-          (accumulator: any, item: any) => accumulator + item.valTotal,
-          0
-        );
-        setIpiEscolhido(somaTotalIpiGet);
-        IpiEscolhido = somaTotalIpiGet;
+        const { totalSemIpi, totalComIpi } = calcularTotaisItensPedido(response.data.data);
+        setValorPedidoSelecionado(totalSemIpi);
+        valorPedidoSelecionado = totalSemIpi;
+        setIpiEscolhido(totalComIpi);
+        IpiEscolhido = totalComIpi;
       })
       .catch((error) => {});
   }
@@ -14377,20 +14274,25 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
     }
   }
   //=======================funcao addItem ===================
+  function produtoJaAtivoNoPedido(codigo: number) {
+    return arrayPedido?.some(
+      (item) =>
+        item.produtoId == codigo &&
+        String((item as any)?.inativo || 'N').toUpperCase() !== 'S'
+    );
+  }
+
   function verificaProduto(codigo: number) {
     console.log(`entrou`, codigo);
     console.log(`array`, itensPedido);
 
-    arrayPedido?.forEach((item, index) => {
-      if (item.produtoId == codigo) {
-        setShowMensagedup(true);
-        setAlertErroMensage(true);
-        setMsgErro('Este item já foi adicionado ao pedido!');
-        setEmUso(false);
-        emUso = false;
-      } else {
-      }
-    });
+    if (produtoJaAtivoNoPedido(codigo)) {
+      setShowMensagedup(true);
+      setAlertErroMensage(true);
+      setMsgErro('Este item já foi adicionado ao pedido!');
+      setEmUso(false);
+      emUso = false;
+    }
   }
 
   const formRef = useRef<HTMLFormElement>(null);
@@ -16368,10 +16270,7 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
                                     {itensTabela?.map((item, index) => (
                                       <tr
                                         className={
-                                          arrayPedido.some(
-                                            (pedido) =>
-                                              pedido.produtoId === item.idProd
-                                          )
+                                          produtoJaAtivoNoPedido(item.idProd)
                                             ? 'produto-adicionado tituloTab'
                                             : 'tituloTab'
                                         }
@@ -16427,11 +16326,7 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
                                           <>
                                             <td
                                               className={
-                                                arrayPedido.some(
-                                                  (pedido) =>
-                                                    pedido.produtoId ===
-                                                    item.idProd
-                                                )
+                                                produtoJaAtivoNoPedido(item.idProd)
                                                   ? 'produto-adicionado id-grupo2 '
                                                   : 'id-grupo2'
                                               }
@@ -16469,11 +16364,7 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
                                             <td
                                               style={{ textAlign: 'center' }}
                                               className={
-                                                arrayPedido.some(
-                                                  (pedido) =>
-                                                    pedido.produtoId ===
-                                                    item.idProd
-                                                )
+                                                produtoJaAtivoNoPedido(item.idProd)
                                                   ? 'produto-adicionado id-grupo paddingPedido'
                                                   : 'id-grupo paddingPedido'
                                               }
@@ -16486,11 +16377,7 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
                                                 paddingRight: 0,
                                               }}
                                               className={
-                                                arrayPedido.some(
-                                                  (pedido) =>
-                                                    pedido.produtoId ===
-                                                    item.idProd
-                                                )
+                                                produtoJaAtivoNoPedido(item.idProd)
                                                   ? 'produto-adicionado nome-grupo paddingPedido'
                                                   : 'nome-grupo paddingPedido'
                                               }
@@ -16504,11 +16391,7 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
                                                 paddingRight: 0,
                                               }}
                                               className={
-                                                arrayPedido.some(
-                                                  (pedido) =>
-                                                    pedido.produtoId ===
-                                                    item.idProd
-                                                )
+                                                produtoJaAtivoNoPedido(item.idProd)
                                                   ? 'produto-adicionado  paddingPedido'
                                                   : 'paddingPedido'
                                               }
@@ -16522,11 +16405,7 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
                                                 paddingRight: 0,
                                               }}
                                               className={
-                                                arrayPedido.some(
-                                                  (pedido) =>
-                                                    pedido.produtoId ===
-                                                    item.idProd
-                                                )
+                                                produtoJaAtivoNoPedido(item.idProd)
                                                   ? 'produto-adicionado  paddingPedido'
                                                   : 'paddingPedido'
                                               }
@@ -16540,11 +16419,7 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
                                                 paddingRight: 0,
                                               }}
                                               className={
-                                                arrayPedido.some(
-                                                  (pedido) =>
-                                                    pedido.produtoId ===
-                                                    item.idProd
-                                                )
+                                                produtoJaAtivoNoPedido(item.idProd)
                                                   ? 'produto-adicionado id-valor  paddingPedido'
                                                   : 'paddingPedido id-valor'
                                               }
@@ -16558,11 +16433,7 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
                                                 paddingRight: 0,
                                               }}
                                               className={
-                                                arrayPedido.some(
-                                                  (pedido) =>
-                                                    pedido.produtoId ===
-                                                    item.idProd
-                                                )
+                                                produtoJaAtivoNoPedido(item.idProd)
                                                   ? 'produto-adicionado id-valor paddingPedido'
                                                   : 'paddingPedido id-valor'
                                               }
@@ -16575,11 +16446,7 @@ WHERE PRO.CODPROD <> 0 AND PRO.USOPROD IN ('V','R')`;
                                             <td
                                               style={{ textAlign: 'center' }}
                                               className={
-                                                arrayPedido.some(
-                                                  (pedido) =>
-                                                    pedido.produtoId ===
-                                                    item.idProd
-                                                )
+                                                produtoJaAtivoNoPedido(item.idProd)
                                                   ? 'produto-adicionado  paddingPedido'
                                                   : 'paddingPedido'
                                               }

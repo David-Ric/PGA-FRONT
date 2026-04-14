@@ -325,15 +325,30 @@ export default function Orcamento() {
       return desc || label;
     };
 
-    const siglaAlvo = permiteTodasTabelasPorRegional
-      ? getRegionalPorUf(uf)
+    const ufAtual = String(uf || '').trim().toUpperCase();
+    const siglaBase = permiteTodasTabelasPorRegional
+      ? getRegionalPorUf(ufAtual)
       : String(regionalFiltroSigla || '').trim().toUpperCase();
-    if (permiteTodasTabelasPorRegional && !siglaAlvo) return [];
+    const siglasAlvo = (() => {
+      if (canal !== 'LICITACAO') {
+        return siglaBase ? [siglaBase] : [];
+      }
+      if (ufAtual === 'AM') {
+        return ['ZF', 'NE'];
+      }
+      if (siglaBase === 'NO') {
+        return ['NE'];
+      }
+      return siglaBase ? [siglaBase] : [];
+    })();
+    if (permiteTodasTabelasPorRegional && !siglasAlvo.length) return [];
 
     const terminaComSigla = (t: iDataSelect) => {
-      if (!siglaAlvo) return true;
+      if (!siglasAlvo.length) return true;
       const baseDesc = getBaseDesc(t);
-      return new RegExp(`\\(${siglaAlvo}\\)\\s*$`, 'i').test(baseDesc);
+      return siglasAlvo.some((sigla) =>
+        new RegExp(`\\(${sigla}\\)\\s*$`, 'i').test(baseDesc)
+      );
     };
 
     const candidatosPorCanal = (() => {
